@@ -608,13 +608,14 @@ export class UAConditionImplBase<T extends UAConditionEvents & ListenerSignature
     public _raiseAuditConditionCommentEvent(sourceName: string, conditionEventId: Buffer, comment: LocalizedTextLike): void {
         assert(conditionEventId === null || conditionEventId instanceof Buffer);
         assert(comment instanceof LocalizedText);
-        const server = this.addressSpace.rootFolder.objects.server;
 
         const now = new Date();
 
         // xx if (true || server.isAuditing) {
         // ----------------------------------------------------------------------------------------------------
-        server.raiseEvent("AuditConditionCommentEventType", {
+        // OPC 10000-9 5.10.2: the SourceNode of an AuditConditionEventType is the ConditionId, so the
+        // condition raises the event; it still bubbles up to the Server object like every event
+        this.raiseEvent("AuditConditionCommentEventType", {
             // AuditEventType
             /* part 5 -  6.4.3 AuditEventType */
             actionTimeStamp: {

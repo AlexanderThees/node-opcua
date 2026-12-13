@@ -255,5 +255,49 @@ export function utest_acknowledge_conformance(test: MochaSuiteEx): void {
             auditEventIds.length.should.eql(1);
             auditEventIds[0].toString("hex").should.eql(acknowledgedEventId.toString("hex"));
         });
+
+        // OPC 10000-9 5.10.2: the SourceNode of an AuditConditionEventType is the ConditionId, so an
+        // event history or a subscription on the condition sees the AuditConditionCommentEvent
+        it("the AuditConditionCommentEvent is raised by the condition and reaches the Server object", async () => {
+            const alarm = makeAlarm(false);
+            alarm.activateAlarm();
+            alarm.raiseNewCondition({ message: "active", severity: 500, retain: true });
+            const commentedEventId: Buffer = alarm.eventId.readValue().value.value;
+            const auditType = addressSpace.findEventType("AuditConditionCommentEventType")!;
+            type AuditFields = {
+                eventType?: { value: NodeId };
+                sourceNode?: { value: NodeId };
+                sourceName?: { value: string };
+                conditionEventId?: { value: Buffer };
+                comment?: { value: LocalizedText };
+            };
+            const collect = (into: AuditFields[]) => (eventData: IEventData) => {
+                const fields = eventData as unknown as AuditFields;
+                if (fields.eventType && sameNodeId(fields.eventType.value, auditType.nodeId)) {
+                    into.push(fields);
+                }
+            };
+            const atCondition: AuditFields[] = [];
+            const atServer: AuditFields[] = [];
+            const onCondition = collect(atCondition);
+            const onServer = collect(atServer);
+            const server = addressSpace.rootFolder.objects.server;
+            alarm.on("event", onCondition);
+            server.on("event", onServer);
+            try {
+                const r = await alarm.addComment.execute(null, args(alarm, "looking into it"), context);
+                should(r.statusCode).eql(StatusCodes.Good);
+            } finally {
+                alarm.removeListener("event", onCondition);
+                server.removeListener("event", onServer);
+            }
+            atCondition.length.should.eql(1);
+            atServer.length.should.eql(1);
+            const audit = atCondition[0];
+            sameNodeId(audit.sourceNode!.value, alarm.nodeId).should.eql(true);
+            audit.sourceName!.value.should.eql("Method/AddComment");
+            audit.conditionEventId!.value.toString("hex").should.eql(commentedEventId.toString("hex"));
+            should(audit.comment!.value.text).eql("looking into it");
+        });
     });
 }

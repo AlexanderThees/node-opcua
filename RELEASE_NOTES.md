@@ -28,6 +28,9 @@
   - alarms: when an alarm with ConfirmedState becomes active again while the previous occurrence is acknowledged but not
     confirmed, the previous state moves to a new ConditionBranch (OPC 10000-9, 5.7.2). Before, the two occurrences
     merged and the previous one could no longer be confirmed.
+  - alarms: the condition raises its AuditConditionCommentEvent, so the SourceNode of the event is the ConditionId
+    (OPC 10000-9, 5.10.2), like the Acknowledge and Confirm audit events. Before, the Server object raised it: a
+    subscription or an event history on the condition did not see it. The event still reaches the Server object.
 
 ## Release 2.192.0
 
