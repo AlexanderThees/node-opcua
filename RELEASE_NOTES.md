@@ -31,6 +31,10 @@
   - alarms: the condition raises its AuditConditionCommentEvent, so the SourceNode of the event is the ConditionId
     (OPC 10000-9, 5.10.2), like the Acknowledge and Confirm audit events. Before, the Server object raised it: a
     subscription or an event history on the condition did not see it. The event still reaches the Server object.
+  - alarms: Acknowledge, Confirm and AddComment name the user of the call (the session's user name) in ClientUserId of
+    their audit events (OPC 10000-5, 6.4.3) and of the condition events they raise (OPC 10000-9, 5.5.2). Before, the
+    audit events of Acknowledge and Confirm had no ClientUserId, and the condition took the user only after its events
+    were raised. A call by the server itself, e.g. acknowledgeAndAutoConfirmBranch, leaves the audit field empty.
 
 ## Release 2.192.0
 

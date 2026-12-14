@@ -201,15 +201,36 @@ export class UAConditionImplBase<T extends UAConditionEvents & ListenerSignature
         }
         assert(branch instanceof ConditionSnapshotImpl);
 
-        const statusCode = inner_func(eventId, comment, branch, conditionNode);
-
-        // record also who did the call
-        branch.setClientUserId(context.getUserName());
+        // OPC 10000-9 5.5.2: ClientUserId names the user of the latest call; Part 3 6.4.3: the audit events
+        // of the call name it too. Set before the call, so its condition and audit events carry the caller.
+        const clientUserId = context.getUserName();
+        branch.setClientUserId(clientUserId);
+        conditionNode._actionClientUserId = clientUserId;
+        let statusCode: StatusCode;
+        try {
+            statusCode = inner_func(eventId, comment, branch, conditionNode);
+        } finally {
+            conditionNode._actionClientUserId = undefined;
+        }
 
         callback(null, {
             statusCode
         });
     }
+    /**
+     * The user of the method call in progress (Part 3 ClientUserId), for the audit events it raises;
+     * undefined outside a method call, e.g. for an acknowledge by the server itself.
+     * @internal
+     */
+    public _actionClientUserId: string | undefined = undefined;
+
+    /** The ClientUserId field of an audit event raised by the current call: String, or Null outside a method call. @internal */
+    public _auditClientUserId(): Variant {
+        return this._actionClientUserId === undefined
+            ? new Variant({ dataType: DataType.Null })
+            : new Variant({ dataType: DataType.String, value: this._actionClientUserId });
+    }
+
     private _branch0: ConditionSnapshot = null as unknown as ConditionSnapshot;
     private _previousRetainFlag = false;
     private _branches: Map<string, ConditionSnapshot> = new Map();
@@ -640,10 +661,7 @@ export class UAConditionImplBase<T extends UAConditionEvents & ListenerSignature
 
             // The ClientUserId identifies the user of the client requesting an action. The ClientUserId can be
             // obtained from the UserIdentityToken passed in the ActivateSession call.
-            clientUserId: {
-                dataType: "String",
-                value: ""
-            },
+            clientUserId: this._auditClientUserId(),
             sourceName: {
                 dataType: "String",
                 value: sourceName

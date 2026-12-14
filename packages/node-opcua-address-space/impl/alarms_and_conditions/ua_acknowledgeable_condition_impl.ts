@@ -94,9 +94,7 @@ export class UAAcknowledgeableConditionImplBase<
                 dataType: DataType.Null
             },
 
-            clientUserId: {
-                dataType: DataType.Null
-            },
+            clientUserId: this._auditClientUserId(),
 
             // The ConditionEventId field shall contain the id of the event that was acknowledged
             conditionEventId: { dataType: DataType.ByteString, value: conditionEventId ?? branch.getEventId() },
@@ -134,9 +132,7 @@ export class UAAcknowledgeableConditionImplBase<
             clientAuditEntryId: {
                 dataType: DataType.Null
             },
-            clientUserId: {
-                dataType: DataType.Null
-            },
+            clientUserId: this._auditClientUserId(),
             comment: { dataType: DataType.LocalizedText, value: branch.getComment() },
             inputArguments: {
                 dataType: DataType.Null

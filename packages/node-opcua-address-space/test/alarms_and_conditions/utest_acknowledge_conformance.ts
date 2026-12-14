@@ -299,5 +299,64 @@ export function utest_acknowledge_conformance(test: MochaSuiteEx): void {
             audit.conditionEventId!.value.toString("hex").should.eql(commentedEventId.toString("hex"));
             should(audit.comment!.value.text).eql("looking into it");
         });
+
+        // Part 3 6.4.3 / OPC 10000-9 5.5.2: the audit events of a method call and the condition events it
+        // raises name the user of the call in ClientUserId
+        it("Acknowledge and Confirm name the caller in ClientUserId of their audit and condition events", async () => {
+            const alarm = makeAlarm(true);
+            alarm.activateAlarm();
+            alarm.raiseNewCondition({ message: "active", severity: 500, retain: true });
+            const caller = "Jane Doe <jane@example.com>";
+            const userContext = Object.assign(new SessionContext(), { getUserName: () => caller });
+            type Fields = { eventType?: { value: NodeId }; clientUserId?: { value: unknown } };
+            const seen: { type: string; clientUserId: unknown }[] = [];
+            const typeName = (n: NodeId) =>
+                ["AuditConditionAcknowledgeEventType", "AuditConditionConfirmEventType", "AuditConditionCommentEventType"].find(
+                    (t) => sameNodeId(addressSpace.findEventType(t)!.nodeId, n)
+                ) ?? "condition";
+            const onEvent = (eventData: IEventData) => {
+                const fields = eventData as unknown as Fields;
+                if (fields.eventType)
+                    seen.push({ type: typeName(fields.eventType.value), clientUserId: fields.clientUserId?.value });
+            };
+            alarm.on("event", onEvent);
+            try {
+                should((await alarm.acknowledge.execute(null, args(alarm, "ack"), userContext)).statusCode).eql(StatusCodes.Good);
+                should((await alarm.confirm!.execute(null, args(alarm, "confirm"), userContext)).statusCode).eql(StatusCodes.Good);
+            } finally {
+                alarm.removeListener("event", onEvent);
+            }
+            const audits = seen.filter((e) => e.type !== "condition");
+            audits
+                .map((e) => e.type)
+                .should.eql([
+                    "AuditConditionAcknowledgeEventType",
+                    "AuditConditionCommentEventType",
+                    "AuditConditionConfirmEventType"
+                ]);
+            for (const e of seen) should(e.clientUserId).eql(caller, e.type);
+            alarm.clientUserId.readValue().value.value.should.eql(caller);
+        });
+
+        it("an acknowledge by the server itself has no ClientUserId on its audit event", () => {
+            const alarm = makeAlarm(false);
+            alarm.activateAlarm();
+            alarm.raiseNewCondition({ message: "active", severity: 500, retain: true });
+            const ackType = addressSpace.findEventType("AuditConditionAcknowledgeEventType")!;
+            const clientUserIds: unknown[] = [];
+            const onEvent = (eventData: IEventData) => {
+                const fields = eventData as unknown as { eventType?: { value: NodeId }; clientUserId?: { value: unknown } };
+                if (fields.eventType && sameNodeId(fields.eventType.value, ackType.nodeId))
+                    clientUserIds.push(fields.clientUserId?.value);
+            };
+            alarm.on("event", onEvent);
+            try {
+                alarm.acknowledgeAndAutoConfirmBranch(alarm.currentBranch(), "by the server");
+            } finally {
+                alarm.removeListener("event", onEvent);
+            }
+            clientUserIds.length.should.eql(1);
+            should(clientUserIds[0]).eql(null);
+        });
     });
 }
